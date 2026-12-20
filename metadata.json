@@ -1,0 +1,6 @@
+{
+  "name": "EDWARDS ESCALE",
+  "description": "Upload course PDFs to generate tiered exams from Easy to Medium to Hard, with a built-in AI answer explainer, personal access key sign-in, Firebase persistence, and score dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

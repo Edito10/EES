@@ -1,0 +1,271 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Entity blueprint validators
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() <= 160
+        && (data.authMethod == 'google' || data.authMethod == 'email_key')
+        && data.accessKeyEnabled is bool
+        && data.accessKeyHint is string
+        && data.accessKeyHint.size() <= 24
+        && data.accessKeyHash is string
+        && data.accessKeyHash.size() <= 128
+        && data.requireKeyOnOpen is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('accessKeyUpdatedAt' in data) || data.accessKeyUpdatedAt is timestamp);
+    }
+
+    function isValidExam(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.examTitle is string
+        && data.examTitle.size() >= 1
+        && data.examTitle.size() <= 180
+        && data.courseCode is string
+        && data.courseCode.size() >= 1
+        && data.courseCode.size() <= 40
+        && data.sourceFileName is string
+        && data.sourceFileName.size() >= 1
+        && data.sourceFileName.size() <= 200
+        && (data.sourceFileSizeBytes is int || data.sourceFileSizeBytes is float)
+        && data.sourceFileSizeBytes >= 0
+        && data.sourceFileSizeBytes <= 20000000
+        && data.subjectSummary is string
+        && data.subjectSummary.size() <= 800
+        && (data.estimatedMinutes is int || data.estimatedMinutes is float)
+        && data.estimatedMinutes >= 1
+        && data.estimatedMinutes <= 300
+        && data.topicsCovered is list
+        && data.topicsCovered.size() <= 15
+        && (data.topicsCovered.size() == 0 || data.topicsCovered[0] is string)
+        && data.questions is list
+        && data.questions.size() >= 1
+        && data.questions.size() <= 35
+        && data.questions[0] is map
+        && (data.questionCount is int || data.questionCount is float)
+        && data.questionCount >= 1
+        && data.questionCount <= 35
+        && (data.totalPoints is int || data.totalPoints is float)
+        && data.totalPoints >= 1
+        && data.totalPoints <= 1500
+        && (data.easyCount is int || data.easyCount is float)
+        && data.easyCount >= 0
+        && data.easyCount <= 35
+        && (data.mediumCount is int || data.mediumCount is float)
+        && data.mediumCount >= 0
+        && data.mediumCount <= 35
+        && (data.hardCount is int || data.hardCount is float)
+        && data.hardCount >= 0
+        && data.hardCount <= 35
+        && (!('lastScorePercentage' in data) || ((data.lastScorePercentage is int || data.lastScorePercentage is float) && data.lastScorePercentage >= 0 && data.lastScorePercentage <= 100))
+        && (!('lastPracticedAt' in data) || data.lastPracticedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTestAttempt(data) {
+      return data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.examId)
+        && data.examTitle is string
+        && data.examTitle.size() >= 1
+        && data.examTitle.size() <= 180
+        && data.courseCode is string
+        && data.courseCode.size() >= 1
+        && data.courseCode.size() <= 40
+        && data.filterTier in ['all', 'easy', 'medium', 'hard', 'missed']
+        && (data.earnedPoints is int || data.earnedPoints is float)
+        && data.earnedPoints >= 0
+        && data.earnedPoints <= 2000
+        && (data.totalPoints is int || data.totalPoints is float)
+        && data.totalPoints >= 1
+        && data.totalPoints <= 2000
+        && (data.percentage is int || data.percentage is float)
+        && data.percentage >= 0
+        && data.percentage <= 100
+        && (data.elapsedSeconds is int || data.elapsedSeconds is float)
+        && data.elapsedSeconds >= 0
+        && data.elapsedSeconds <= 86400
+        && (data.easyEarned is int || data.easyEarned is float) && data.easyEarned >= 0
+        && (data.easyTotal is int || data.easyTotal is float) && data.easyTotal >= 0
+        && (data.easyCount is int || data.easyCount is float) && data.easyCount >= 0
+        && (data.easyCorrect is int || data.easyCorrect is float) && data.easyCorrect >= 0
+        && (data.mediumEarned is int || data.mediumEarned is float) && data.mediumEarned >= 0
+        && (data.mediumTotal is int || data.mediumTotal is float) && data.mediumTotal >= 0
+        && (data.mediumCount is int || data.mediumCount is float) && data.mediumCount >= 0
+        && (data.mediumCorrect is int || data.mediumCorrect is float) && data.mediumCorrect >= 0
+        && (data.hardEarned is int || data.hardEarned is float) && data.hardEarned >= 0
+        && (data.hardTotal is int || data.hardTotal is float) && data.hardTotal >= 0
+        && (data.hardCount is int || data.hardCount is float) && data.hardCount >= 0
+        && (data.hardCorrect is int || data.hardCorrect is float) && data.hardCorrect >= 0
+        && data.missedIds is list
+        && data.missedIds.size() <= 35
+        && (data.missedIds.size() == 0 || data.missedIds[0] is string)
+        && data.completedAt is timestamp;
+    }
+
+    // 1. Private user profiles & personal access key metadata (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isOwnerUid(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwnerUid(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasAll([
+          'uid', 'displayName', 'email', 'authMethod',
+          'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
+          'requireKeyOnOpen', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'displayName', 'email', 'authMethod',
+          'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
+          'accessKeyUpdatedAt', 'requireKeyOnOpen', 'createdAt', 'updatedAt'
+        ])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwnerUid(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().authMethod == existing().authMethod
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display name
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          ||
+          // Action: Rotate or toggle personal access key
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
+            'accessKeyUpdatedAt', 'requireKeyOnOpen', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwnerUid(userId) && isValidId(userId);
+    }
+
+    // 2. Generated exam papers (strict owner isolation)
+    match /exams/{examId} {
+      allow get: if isSignedIn() && isValidId(examId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && incoming().keys().hasAll([
+          'ownerId', 'examTitle', 'courseCode', 'sourceFileName',
+          'sourceFileSizeBytes', 'subjectSummary', 'estimatedMinutes',
+          'topicsCovered', 'questions', 'questionCount', 'totalPoints',
+          'easyCount', 'mediumCount', 'hardCount', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'examTitle', 'courseCode', 'sourceFileName',
+          'sourceFileSizeBytes', 'subjectSummary', 'estimatedMinutes',
+          'topicsCovered', 'questions', 'questionCount', 'totalPoints',
+          'easyCount', 'mediumCount', 'hardCount', 'lastScorePercentage',
+          'lastPracticedAt', 'createdAt', 'updatedAt'
+        ])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record latest practice summary on exam
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastScorePercentage', 'lastPracticedAt', 'updatedAt'
+          ])
+          ||
+          // Action: Rename exam title / course code
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'examTitle', 'courseCode', 'updatedAt'
+          ])
+          ||
+          // Action: Attach, redraw, or remove generated diagrams on exam questions
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'questions', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isSignedIn() && isValidId(examId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Immutable test score history linked to owner's exams
+    match /testAttempts/{attemptId} {
+      allow get: if isSignedIn() && isValidId(attemptId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && isValidId(attemptId)
+        && isValidTestAttempt(incoming())
+        && incoming().keys().hasAll([
+          'ownerId', 'examId', 'examTitle', 'courseCode', 'filterTier',
+          'earnedPoints', 'totalPoints', 'percentage', 'elapsedSeconds',
+          'easyEarned', 'easyTotal', 'easyCount', 'easyCorrect',
+          'mediumEarned', 'mediumTotal', 'mediumCount', 'mediumCorrect',
+          'hardEarned', 'hardTotal', 'hardCount', 'hardCorrect',
+          'missedIds', 'completedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'ownerId', 'examId', 'examTitle', 'courseCode', 'filterTier',
+          'earnedPoints', 'totalPoints', 'percentage', 'elapsedSeconds',
+          'easyEarned', 'easyTotal', 'easyCount', 'easyCorrect',
+          'mediumEarned', 'mediumTotal', 'mediumCount', 'mediumCorrect',
+          'hardEarned', 'hardTotal', 'hardCount', 'hardCorrect',
+          'missedIds', 'completedAt'
+        ])
+        && incoming().completedAt == request.time
+        && exists(/databases/$(database)/documents/exams/$(incoming().examId))
+        && get(/databases/$(database)/documents/exams/$(incoming().examId)).data.ownerId == request.auth.uid;
+
+      // Historical test scores are immutable once recorded
+      allow update: if false;
+
+      allow delete: if isSignedIn() && isValidId(attemptId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

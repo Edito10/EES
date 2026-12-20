@@ -1,0 +1,303 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and personal access key metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160,
+          "description": "User email address (private PII)."
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["google", "email_key"],
+          "description": "Primary authentication provider used to create the account."
+        },
+        "accessKeyEnabled": {
+          "type": "boolean",
+          "description": "Whether a personal access key has been generated for this account."
+        },
+        "accessKeyHint": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Masked hint of the active personal access key (e.g. last 4 characters)."
+        },
+        "accessKeyHash": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "SHA-256 hex digest of the personal access key for quick in-app unlock verification."
+        },
+        "accessKeyUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the access key was last generated or rotated."
+        },
+        "requireKeyOnOpen": {
+          "type": "boolean",
+          "description": "Whether the user enabled the quick access key lock screen on session reopen."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable account creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "authMethod",
+        "accessKeyEnabled",
+        "accessKeyHint",
+        "accessKeyHash",
+        "requireKeyOnOpen",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "A generated tiered exam paper grounded in an uploaded course PDF.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the exam owner."
+        },
+        "examTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Title of the generated exam."
+        },
+        "courseCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Course code label."
+        },
+        "sourceFileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Original PDF filename."
+        },
+        "sourceFileSizeBytes": {
+          "type": "number",
+          "description": "File size in bytes."
+        },
+        "subjectSummary": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Brief summary of the exam scope."
+        },
+        "estimatedMinutes": {
+          "type": "number",
+          "description": "Estimated completion duration in minutes."
+        },
+        "topicsCovered": {
+          "type": "array",
+          "description": "Up to 15 topic strings covered in the exam."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Ordered list of Easy, Medium, and Hard question objects (max 35)."
+        },
+        "questionCount": {
+          "type": "number",
+          "description": "Total number of questions."
+        },
+        "totalPoints": {
+          "type": "number",
+          "description": "Total available exam points."
+        },
+        "easyCount": {
+          "type": "number",
+          "description": "Number of Easy questions."
+        },
+        "mediumCount": {
+          "type": "number",
+          "description": "Number of Medium questions."
+        },
+        "hardCount": {
+          "type": "number",
+          "description": "Number of Hard questions."
+        },
+        "lastScorePercentage": {
+          "type": "number",
+          "description": "Most recent full practice score percentage (0-100)."
+        },
+        "lastPracticedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent completed practice attempt."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "examTitle",
+        "courseCode",
+        "sourceFileName",
+        "sourceFileSizeBytes",
+        "subjectSummary",
+        "estimatedMinutes",
+        "topicsCovered",
+        "questions",
+        "questionCount",
+        "totalPoints",
+        "easyCount",
+        "mediumCount",
+        "hardCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Immutable record of a completed practice exam attempt for dashboard score tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student."
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced exam document ID."
+        },
+        "examTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Snapshot title of the exam at attempt time."
+        },
+        "courseCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Snapshot course code."
+        },
+        "filterTier": {
+          "type": "string",
+          "enum": ["all", "easy", "medium", "hard", "missed"],
+          "description": "Which subset of questions was practiced."
+        },
+        "earnedPoints": {
+          "type": "number",
+          "description": "Points earned."
+        },
+        "totalPoints": {
+          "type": "number",
+          "description": "Maximum possible points for this attempt."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Score percentage (0-100)."
+        },
+        "elapsedSeconds": {
+          "type": "number",
+          "description": "Time spent in seconds."
+        },
+        "easyEarned": { "type": "number" },
+        "easyTotal": { "type": "number" },
+        "easyCount": { "type": "number" },
+        "easyCorrect": { "type": "number" },
+        "mediumEarned": { "type": "number" },
+        "mediumTotal": { "type": "number" },
+        "mediumCount": { "type": "number" },
+        "mediumCorrect": { "type": "number" },
+        "hardEarned": { "type": "number" },
+        "hardTotal": { "type": "number" },
+        "hardCount": { "type": "number" },
+        "hardCorrect": { "type": "number" },
+        "missedIds": {
+          "type": "array",
+          "description": "IDs of missed questions (max 35)."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable completion server timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "examId",
+        "examTitle",
+        "courseCode",
+        "filterTier",
+        "earnedPoints",
+        "totalPoints",
+        "percentage",
+        "elapsedSeconds",
+        "easyEarned",
+        "easyTotal",
+        "easyCount",
+        "easyCorrect",
+        "mediumEarned",
+        "mediumTotal",
+        "mediumCount",
+        "mediumCorrect",
+        "hardEarned",
+        "hardTotal",
+        "hardCount",
+        "hardCorrect",
+        "missedIds",
+        "completedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and hashed personal access key metadata. Owner read/write only."
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Tiered exam papers owned by individual users."
+    },
+    "/testAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/TestAttempt" },
+      "description": "Immutable practice exam score history linked to exams owned by the user."
+    }
+  }
+}
