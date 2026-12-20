@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="stu-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2B1554"/>
+      <stop offset="1" stop-color="#09090E"/>
+    </linearGradient>
+    <linearGradient id="stu-tx" x1="10" y1="14" x2="54" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#A78BFA"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#stu-bg)" stroke="#8B5CF6" stroke-width="2"/>
+  <path d="M16 40L32 48L48 40" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M16 32L32 40L48 32" stroke="#C4B5FD" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M16 24L32 16L48 24L32 32L16 24Z" fill="url(#stu-tx)"/>
+</svg>

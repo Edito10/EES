@@ -507,15 +507,75 @@ async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(__dirname, 'dist');
 
+  // Ensure /student redirects once to /student/ (strict path check avoids redirecting /student/)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'GET' && req.path === '/student') {
+      res.redirect(301, '/student/');
+      return;
+    }
+    next();
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'mpa',
+    });
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.path.endsWith('.webmanifest')) {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (req.path === '/sw.js' || req.path === '/dev-sw.js') {
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (req.path.startsWith('/downloads/') && req.path.endsWith('.zip')) {
+        const safeFile = path.basename(req.path);
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+      }
+      next();
     });
     app.use(vite.middlewares);
+    // SPA fallback in dev mode for deep links inside /student/ or /
+    app.use('*', async (req: Request, res: Response, next: NextFunction) => {
+      if (req.originalUrl.startsWith('/api/') || path.extname(req.path)) {
+        next();
+        return;
+      }
+      try {
+        const isStudent = req.path === '/student/' || req.path.startsWith('/student/');
+        const templatePath = isStudent
+          ? path.resolve(__dirname, 'student/index.html')
+          : path.resolve(__dirname, 'index.html');
+        const template = fs.readFileSync(templatePath, 'utf-8');
+        const html = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+      } catch (e) {
+        next(e);
+      }
+    });
   } else if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (path.basename(filePath) === 'sw.js') {
+            res.setHeader('Service-Worker-Allowed', '/');
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.endsWith('.zip')) {
+            const safeFile = path.basename(filePath);
+            res.setHeader('Content-Type', 'application/zip');
+            res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
+          }
+        },
+      }),
+    );
+    app.get('/student/*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distDir, 'student/index.html'));
+    });
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });

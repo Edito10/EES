@@ -1,0 +1,67 @@
+{
+  "id": "/student/",
+  "name": "EDWARDS ESCALE",
+  "short_name": "EE Scale",
+  "description": "Upload course PDFs to generate tiered exams from Easy to Hard with diagrams, grading, an AI answer tutor, and Firebase progress tracking.",
+  "start_url": "/student/",
+  "scope": "/student/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "prefer_related_applications": false,
+  "orientation": "any",
+  "theme_color": "#09090E",
+  "background_color": "#09090E",
+  "categories": ["education", "productivity"],
+  "screenshots": [
+    {
+      "src": "/screenshots/student-desktop-1280x720.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "EDWARDS ESCALE Student Desktop Exam Generator"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons/student-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/student-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Generate Exam",
+      "short_name": "Generate",
+      "description": "Upload a course PDF and create a new exam",
+      "url": "/student/?view=generate",
+      "icons": [{ "src": "/icons/student-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Score Dashboard",
+      "short_name": "Dashboard",
+      "description": "Review grades and progress charts",
+      "url": "/student/?view=dashboard",
+      "icons": [{ "src": "/icons/student-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Exam Library",
+      "short_name": "Library",
+      "description": "Open saved exams across sessions",
+      "url": "/student/?view=library",
+      "icons": [{ "src": "/icons/student-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

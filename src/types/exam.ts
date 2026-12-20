@@ -72,18 +72,77 @@ export interface GeneratedExam {
   lastPractice?: PracticeResult;
 }
 
+export type AuthMethod = 'google' | 'email_key' | 'special_login';
+export type AccountStatus = 'active' | 'suspended';
+export type AccountTier = 'standard' | 'vip' | 'student' | 'reviewer';
+export type SpecialLoginRole = 'vip' | 'student' | 'reviewer';
+
 export interface UserProfile {
   uid: string;
   displayName: string;
   email: string;
-  authMethod: 'google' | 'email_key';
+  authMethod: AuthMethod;
   accessKeyEnabled: boolean;
   accessKeyHint: string;
   accessKeyHash: string;
   accessKeyUpdatedAt?: string;
   requireKeyOnOpen: boolean;
+  status?: AccountStatus;
+  accountTier?: AccountTier;
+  specialLoginHash?: string;
+  specialLoginLabel?: string;
+  lastLoginAt?: string;
+  loginCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminRoleRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  grantedByUid: string;
+  createdAt: string;
+}
+
+export interface SpecialLoginRecord {
+  codeHash: string;
+  codeHint: string;
+  label: string;
+  assignedEmail: string;
+  roleGranted: SpecialLoginRole;
+  maxUses: number;
+  usedCount: number;
+  status: 'active' | 'revoked';
+  expiresAt?: string;
+  notes: string;
+  createdByUid: string;
+  lastUsedAt?: string;
+  lastUsedByUid?: string;
+  lastUsedByEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SpecialLoginRedemptionRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  codeHash: string;
+  label: string;
+  roleGranted: SpecialLoginRole;
+  redeemedAt: string;
+}
+
+export interface LoginEventRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  authMethod: AuthMethod;
+  specialLoginHint: string;
+  deviceSummary: string;
+  createdAt: string;
 }
 
 export interface ExamConfig {
@@ -112,4 +171,6 @@ export interface ExplainMessage {
   text: string;
 }
 
-export type AppView = 'generate' | 'paper' | 'practice' | 'dashboard' | 'library';
+export type AppView = 'generate' | 'paper' | 'practice' | 'dashboard' | 'library' | 'owner';
+
+export type AdminView = 'overview' | 'users' | 'special' | 'logins' | 'content' | 'database';

@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private user account profile and personal access key metadata.",
+      "description": "Private user account profile, role tier, login tracking, and personal access key metadata.",
       "type": "object",
       "properties": {
         "uid": {
@@ -25,8 +25,8 @@
         },
         "authMethod": {
           "type": "string",
-          "enum": ["google", "email_key"],
-          "description": "Primary authentication provider used to create the account."
+          "enum": ["google", "email_key", "special_login"],
+          "description": "Primary authentication method used to create the account."
         },
         "accessKeyEnabled": {
           "type": "boolean",
@@ -35,12 +35,12 @@
         "accessKeyHint": {
           "type": "string",
           "maxLength": 24,
-          "description": "Masked hint of the active personal access key (e.g. last 4 characters)."
+          "description": "Masked hint of the active personal access key."
         },
         "accessKeyHash": {
           "type": "string",
           "maxLength": 128,
-          "description": "SHA-256 hex digest of the personal access key for quick in-app unlock verification."
+          "description": "SHA-256 hex digest of the personal access key."
         },
         "accessKeyUpdatedAt": {
           "type": "string",
@@ -49,7 +49,37 @@
         },
         "requireKeyOnOpen": {
           "type": "boolean",
-          "description": "Whether the user enabled the quick access key lock screen on session reopen."
+          "description": "Whether the quick access key lock screen is required on session reopen."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "Account access status controlled by the owner."
+        },
+        "accountTier": {
+          "type": "string",
+          "enum": ["standard", "vip", "student", "reviewer"],
+          "description": "Access tier assigned to the user account."
+        },
+        "specialLoginHash": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([a-f0-9]{64})?$",
+          "description": "SHA-256 hash ID of the redeemed special login pass, if any."
+        },
+        "specialLoginLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Label of the redeemed special login pass, if any."
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the user's most recent sign-in."
+        },
+        "loginCount": {
+          "type": "number",
+          "description": "Total number of recorded sign-ins for this user."
         },
         "createdAt": {
           "type": "string",
@@ -75,6 +105,216 @@
         "updatedAt"
       ]
     },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Co-admin / owner role grants stored securely in Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "grantedByUid", "createdAt"]
+    },
+    "SpecialLogin": {
+      "title": "SpecialLogin",
+      "description": "Owner-issued special login pass keyed by SHA-256 hash of the secret code.",
+      "type": "object",
+      "properties": {
+        "codeHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "codeHint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "assignedEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "roleGranted": {
+          "type": "string",
+          "enum": ["vip", "student", "reviewer"]
+        },
+        "maxUses": {
+          "type": "number"
+        },
+        "usedCount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastUsedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastUsedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastUsedByEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "codeHash",
+        "codeHint",
+        "label",
+        "assignedEmail",
+        "roleGranted",
+        "maxUses",
+        "usedCount",
+        "status",
+        "notes",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpecialLoginRedemption": {
+      "title": "SpecialLoginRedemption",
+      "description": "Immutable receipt proving a user redeemed a specific special login pass.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "codeHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "roleGranted": {
+          "type": "string",
+          "enum": ["vip", "student", "reviewer"]
+        },
+        "redeemedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "codeHash", "label", "roleGranted", "redeemedAt"]
+    },
+    "LoginEvent": {
+      "title": "LoginEvent",
+      "description": "Immutable sign-in audit record visible to the owner and the signing-in user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "authMethod": {
+          "type": "string",
+          "enum": ["google", "email_key", "special_login"]
+        },
+        "specialLoginHint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "deviceSummary": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "authMethod",
+        "specialLoginHint",
+        "deviceSummary",
+        "createdAt"
+      ]
+    },
     "Exam": {
       "title": "Exam",
       "description": "A generated tiered exam paper grounded in an uploaded course PDF.",
@@ -84,86 +324,68 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the exam owner."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "examTitle": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 180,
-          "description": "Title of the generated exam."
+          "maxLength": 180
         },
         "courseCode": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
-          "description": "Course code label."
+          "maxLength": 40
         },
         "sourceFileName": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200,
-          "description": "Original PDF filename."
+          "maxLength": 200
         },
         "sourceFileSizeBytes": {
-          "type": "number",
-          "description": "File size in bytes."
+          "type": "number"
         },
         "subjectSummary": {
           "type": "string",
-          "maxLength": 800,
-          "description": "Brief summary of the exam scope."
+          "maxLength": 800
         },
         "estimatedMinutes": {
-          "type": "number",
-          "description": "Estimated completion duration in minutes."
+          "type": "number"
         },
         "topicsCovered": {
-          "type": "array",
-          "description": "Up to 15 topic strings covered in the exam."
+          "type": "array"
         },
         "questions": {
-          "type": "array",
-          "description": "Ordered list of Easy, Medium, and Hard question objects (max 35)."
+          "type": "array"
         },
         "questionCount": {
-          "type": "number",
-          "description": "Total number of questions."
+          "type": "number"
         },
         "totalPoints": {
-          "type": "number",
-          "description": "Total available exam points."
+          "type": "number"
         },
         "easyCount": {
-          "type": "number",
-          "description": "Number of Easy questions."
+          "type": "number"
         },
         "mediumCount": {
-          "type": "number",
-          "description": "Number of Medium questions."
+          "type": "number"
         },
         "hardCount": {
-          "type": "number",
-          "description": "Number of Hard questions."
+          "type": "number"
         },
         "lastScorePercentage": {
-          "type": "number",
-          "description": "Most recent full practice score percentage (0-100)."
+          "type": "number"
         },
         "lastPracticedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of most recent completed practice attempt."
+          "format": "date-time"
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Immutable creation server timestamp."
+          "format": "date-time"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Last modification server timestamp."
+          "format": "date-time"
         }
       },
       "required": [
@@ -194,49 +416,32 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the student."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "examId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Referenced exam document ID."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "examTitle": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 180,
-          "description": "Snapshot title of the exam at attempt time."
+          "maxLength": 180
         },
         "courseCode": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 40,
-          "description": "Snapshot course code."
+          "maxLength": 40
         },
         "filterTier": {
           "type": "string",
-          "enum": ["all", "easy", "medium", "hard", "missed"],
-          "description": "Which subset of questions was practiced."
+          "enum": ["all", "easy", "medium", "hard", "missed"]
         },
-        "earnedPoints": {
-          "type": "number",
-          "description": "Points earned."
-        },
-        "totalPoints": {
-          "type": "number",
-          "description": "Maximum possible points for this attempt."
-        },
-        "percentage": {
-          "type": "number",
-          "description": "Score percentage (0-100)."
-        },
-        "elapsedSeconds": {
-          "type": "number",
-          "description": "Time spent in seconds."
-        },
+        "earnedPoints": { "type": "number" },
+        "totalPoints": { "type": "number" },
+        "percentage": { "type": "number" },
+        "elapsedSeconds": { "type": "number" },
         "easyEarned": { "type": "number" },
         "easyTotal": { "type": "number" },
         "easyCount": { "type": "number" },
@@ -249,14 +454,10 @@
         "hardTotal": { "type": "number" },
         "hardCount": { "type": "number" },
         "hardCorrect": { "type": "number" },
-        "missedIds": {
-          "type": "array",
-          "description": "IDs of missed questions (max 35)."
-        },
+        "missedIds": { "type": "array" },
         "completedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Immutable completion server timestamp."
+          "format": "date-time"
         }
       },
       "required": [
@@ -289,11 +490,27 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user account profiles and hashed personal access key metadata. Owner read/write only."
+      "description": "Private user account profiles, login counters, status, and access key metadata. Owner read/write or verified Admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Firestore-backed co-admin role documents managed solely by verified owners/admins."
+    },
+    "/specialLogins/{codeHash}": {
+      "schema": { "$ref": "#/entities/SpecialLogin" },
+      "description": "Owner-issued special login passes indexed by SHA-256 hash of the login code."
+    },
+    "/specialLogins/{codeHash}/redemptions/{userId}": {
+      "schema": { "$ref": "#/entities/SpecialLoginRedemption" },
+      "description": "Immutable redemption receipts per user for each special login pass."
+    },
+    "/loginEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LoginEvent" },
+      "description": "Immutable sign-in audit trail visible to the owner and the signing-in user."
     },
     "/exams/{examId}": {
       "schema": { "$ref": "#/entities/Exam" },
-      "description": "Tiered exam papers owned by individual users."
+      "description": "Tiered exam papers owned by individual users and readable by the owner/admin."
     },
     "/testAttempts/{attemptId}": {
       "schema": { "$ref": "#/entities/TestAttempt" },

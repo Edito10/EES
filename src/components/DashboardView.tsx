@@ -19,12 +19,17 @@ import {
   LogOut,
   Play,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { updatePassword } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { generateAccessKey, getAccessKeyHint, hashAccessKey } from '../lib/accessKey';
-import { updateUserAccessKey } from '../lib/firestoreService';
+import {
+  recordUserLoginActivity,
+  redeemSpecialLoginCode,
+  updateUserAccessKey,
+} from '../lib/firestoreService';
 import type { GeneratedExam, TestAttemptRecord, UserProfile } from '../types/exam';
 import { difficultyLabel, formatDateShort } from '../utils/export';
 
@@ -63,6 +68,9 @@ export function DashboardView({
   const [freshKey, setFreshKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [specialCode, setSpecialCode] = useState('');
+  const [isRedeeming, setIsRedeeming] = useState(false);
+  const [specialError, setSpecialError] = useState<string | null>(null);
 
   const metrics = useMemo(() => {
     const totalTests = attempts.length;
@@ -528,6 +536,93 @@ export function DashboardView({
               <span>{keyError}</span>
             </div>
           )}
+
+          {/* Special Login Code Redemption */}
+          <div className="pt-5 border-t border-violet-300/15 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-fuchsia-300" />
+                  Special Login Pass
+                </h3>
+                <p className="text-xs text-[#A9A0C4] mt-0.5">
+                  {profile.specialLoginLabel
+                    ? `Active pass: ${profile.specialLoginLabel} (${(profile.accountTier || 'standard').toUpperCase()})`
+                    : 'Have a special VIP, student, or reviewer code from the owner? Redeem it here.'}
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono uppercase border border-fuchsia-400/30 bg-fuchsia-500/10 text-fuchsia-200">
+                {profile.accountTier || 'standard'}
+              </span>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!auth.currentUser || !specialCode.trim()) return;
+                setSpecialError(null);
+                setIsRedeeming(true);
+                try {
+                  const res = await redeemSpecialLoginCode({
+                    rawCode: specialCode,
+                    uid: auth.currentUser.uid,
+                    email: auth.currentUser.email || profile.email,
+                    emailVerified: Boolean(auth.currentUser.emailVerified),
+                    displayName: profile.displayName || auth.currentUser.displayName || 'Student',
+                  });
+                  await recordUserLoginActivity({
+                    uid: auth.currentUser.uid,
+                    email: auth.currentUser.email || profile.email,
+                    displayName: profile.displayName,
+                    authMethod: 'special_login',
+                    specialLoginHint: res.codeHint,
+                    bumpProfileCounter: false,
+                  });
+                  onProfileUpdated({
+                    ...profile,
+                    accountTier: res.roleGranted,
+                    specialLoginHash: res.codeHash,
+                    specialLoginLabel: res.label,
+                  });
+                  setSpecialCode('');
+                  onToast(`Special pass "${res.label}" activated (${res.roleGranted.toUpperCase()}).`);
+                } catch (err) {
+                  setSpecialError(
+                    err instanceof Error ? err.message : 'Could not redeem that special code.',
+                  );
+                } finally {
+                  setIsRedeeming(false);
+                }
+              }}
+              className="flex flex-col sm:flex-row gap-2.5"
+            >
+              <input
+                type="text"
+                value={specialCode}
+                onChange={(e) => setSpecialCode(e.target.value.toUpperCase())}
+                placeholder="EES-XXXX-XXXX-XXXX"
+                maxLength={36}
+                className="input-obsidian flex-1 px-3.5 py-2 text-xs font-mono rounded-md placeholder:font-sans"
+              />
+              <button
+                type="submit"
+                disabled={isRedeeming || !specialCode.trim()}
+                className="btn-violet px-4 py-2 text-xs font-semibold rounded-md cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                {isRedeeming ? 'Checking…' : 'Activate Code'}
+              </button>
+            </form>
+
+            {specialError && (
+              <div
+                role="alert"
+                className="p-3 rounded-md border border-rose-400/35 bg-rose-500/12 text-xs text-rose-200 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                <span>{specialError}</span>
+              </div>
+            )}
+          </div>
         </section>
       )}
     </div>

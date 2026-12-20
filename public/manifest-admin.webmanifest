@@ -1,0 +1,74 @@
+{
+  "id": "/",
+  "name": "EDWARDS ESCALE Admin",
+  "short_name": "EE Admin",
+  "description": "Private owner and admin command center for managing EDWARDS ESCALE users, special logins, audit trails, exams, and Firebase Firestore records.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "prefer_related_applications": false,
+  "orientation": "any",
+  "theme_color": "#09090E",
+  "background_color": "#09090E",
+  "categories": ["business", "productivity", "education"],
+  "screenshots": [
+    {
+      "src": "/screenshots/admin-desktop-1280x720.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "EDWARDS ESCALE Admin Desktop Command Center"
+    }
+  ],
+  "icons": [
+    {
+      "src": "/icons/admin-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/admin-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/admin-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Users Directory",
+      "short_name": "Users",
+      "description": "Inspect registered accounts and permissions",
+      "url": "/?view=users",
+      "icons": [{ "src": "/icons/admin-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Special Logins",
+      "short_name": "Passes",
+      "description": "Issue or revoke VIP and reviewer login passes",
+      "url": "/?view=special",
+      "icons": [{ "src": "/icons/admin-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Login Activity",
+      "short_name": "Activity",
+      "description": "Review immutable sign-in logs",
+      "url": "/?view=logins",
+      "icons": [{ "src": "/icons/admin-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Exams & Scores",
+      "short_name": "Exams",
+      "description": "Moderate exams and student attempts",
+      "url": "/?view=content",
+      "icons": [{ "src": "/icons/admin-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

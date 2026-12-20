@@ -1,5 +1,14 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Check, Copy, FileText, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  FileText,
+  KeyRound,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -13,9 +22,16 @@ import {
   getAccessKeyHint,
   hashAccessKey,
   normalizeAccessKey,
+  normalizeSpecialCode,
 } from '../lib/accessKey';
-import { createUserProfile, fetchUserProfile } from '../lib/firestoreService';
+import {
+  createUserProfile,
+  fetchUserProfile,
+  recordUserLoginActivity,
+  redeemSpecialLoginCode,
+} from '../lib/firestoreService';
 import { AppLogo } from './AppLogo';
+import { PWAInstallButton } from './PWAInstallButton';
 
 const HERO_IMAGE_PATH = '/src/assets/images/hero_academic_desk_1797761009408.jpg';
 
@@ -24,10 +40,11 @@ interface AuthGateViewProps {
 }
 
 export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'special'>('signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [accessKeyInput, setAccessKeyInput] = useState('');
+  const [specialCodeInput, setSpecialCodeInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [issuedKey, setIssuedKey] = useState<{ email: string; key: string } | null>(null);
@@ -76,7 +93,83 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
           accessKeyHash: hash,
           requireKeyOnOpen: false,
         });
+        await recordUserLoginActivity({
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || user.email?.split('@')[0] || 'Student',
+          authMethod: 'google',
+          bumpProfileCounter: false,
+        });
         setIssuedKey({ email: user.email || '', key: personalKey });
+        return;
+      }
+      await recordUserLoginActivity({
+        uid: user.uid,
+        email: user.email || existing.email,
+        displayName: existing.displayName || user.displayName || 'Student',
+        authMethod: 'google',
+        bumpProfileCounter: true,
+      });
+      onAuthenticated();
+    } catch (err) {
+      setError(mapAuthError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSpecialLoginSignIn = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const cleaned = normalizeSpecialCode(specialCodeInput);
+    if (cleaned.length < 6) {
+      setError('Enter the special login code issued by the owner (for example EES-XXXX-XXXX-XXXX).');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const user = cred.user;
+      let existing = await fetchUserProfile(user.uid);
+      const isNewUser = !existing;
+      let issuedPersonalKey: string | null = null;
+
+      if (!existing) {
+        issuedPersonalKey = generateAccessKey();
+        const hash = await hashAccessKey(issuedPersonalKey, user.uid);
+        await createUserProfile({
+          uid: user.uid,
+          displayName: user.displayName || user.email?.split('@')[0] || 'Guest',
+          email: user.email || '',
+          authMethod: 'special_login',
+          accessKeyEnabled: true,
+          accessKeyHint: getAccessKeyHint(issuedPersonalKey),
+          accessKeyHash: hash,
+          requireKeyOnOpen: false,
+        });
+        existing = await fetchUserProfile(user.uid);
+      }
+
+      const redeemed = await redeemSpecialLoginCode({
+        rawCode: cleaned,
+        uid: user.uid,
+        email: user.email || '',
+        emailVerified: Boolean(user.emailVerified),
+        displayName: existing?.displayName || user.displayName || user.email?.split('@')[0] || 'Guest',
+      });
+
+      await recordUserLoginActivity({
+        uid: user.uid,
+        email: user.email || '',
+        displayName: existing?.displayName || user.displayName || 'Guest',
+        authMethod: 'special_login',
+        specialLoginHint: redeemed.codeHint,
+        bumpProfileCounter: !isNewUser,
+      });
+
+      if (issuedPersonalKey) {
+        setIssuedKey({ email: user.email || '', key: issuedPersonalKey });
         return;
       }
       onAuthenticated();
@@ -100,7 +193,15 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
 
     setIsLoading(true);
     try {
-      await signInWithEmailAndPassword(auth, trimmedEmail, normalizedKey);
+      const cred = await signInWithEmailAndPassword(auth, trimmedEmail, normalizedKey);
+      const existing = await fetchUserProfile(cred.user.uid);
+      await recordUserLoginActivity({
+        uid: cred.user.uid,
+        email: cred.user.email || trimmedEmail,
+        displayName: existing?.displayName || cred.user.displayName || trimmedEmail.split('@')[0],
+        authMethod: 'email_key',
+        bumpProfileCounter: true,
+      });
       onAuthenticated();
     } catch (err) {
       setError(mapAuthError(err));
@@ -131,15 +232,23 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
       }
 
       const hash = await hashAccessKey(personalKey, user.uid);
+      const resolvedName = trimmedName || trimmedEmail.split('@')[0];
       await createUserProfile({
         uid: user.uid,
-        displayName: trimmedName || trimmedEmail.split('@')[0],
+        displayName: resolvedName,
         email: trimmedEmail,
         authMethod: 'email_key',
         accessKeyEnabled: true,
         accessKeyHint: getAccessKeyHint(personalKey),
         accessKeyHash: hash,
         requireKeyOnOpen: false,
+      });
+      await recordUserLoginActivity({
+        uid: user.uid,
+        email: trimmedEmail,
+        displayName: resolvedName,
+        authMethod: 'email_key',
+        bumpProfileCounter: false,
       });
 
       sendEmailVerification(user).catch(() => {});
@@ -251,18 +360,24 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
               <AppLogo size="sm" showName={true} />
             </div>
             <h2 className="font-display text-3xl font-semibold text-white tracking-tight">
-              {mode === 'signin' ? 'Sign in to your account' : 'Create your access key'}
+              {mode === 'signin'
+                ? 'Sign in to your account'
+                : mode === 'special'
+                  ? 'Redeem a special login'
+                  : 'Create your access key'}
             </h2>
             <p className="text-sm text-[#A9A0C4] mt-1.5 leading-relaxed">
               {mode === 'signin'
-                ? 'Log in with your email and personal access key, or use Google.'
-                : 'Enter your email and we will generate a unique personal key for returning sign-ins.'}
+                ? 'Log in with Google, or use your email and personal access key.'
+                : mode === 'special'
+                  ? 'Enter an owner-issued VIP, student, or reviewer pass code and verify with Google.'
+                  : 'Enter your email and we will generate a unique personal key for returning sign-ins.'}
             </p>
           </div>
 
           {/* Segmented Mode Control */}
           <div
-            className="grid grid-cols-2 p-1 bg-[#0C0A14] border border-violet-300/15 rounded-lg"
+            className="grid grid-cols-3 p-1 bg-[#0C0A14] border border-violet-300/15 rounded-lg gap-1"
             role="tablist"
             aria-label="Authentication mode"
           >
@@ -285,6 +400,22 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
             <button
               type="button"
               role="tab"
+              aria-selected={mode === 'special'}
+              onClick={() => {
+                setMode('special');
+                setError(null);
+              }}
+              className={`py-2 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                mode === 'special'
+                  ? 'bg-fuchsia-600/30 text-white border border-fuchsia-400/40 shadow-[0_0_16px_rgba(192,132,252,0.3)]'
+                  : 'text-[#9F96BA] hover:text-white border border-transparent'
+              }`}
+            >
+              Special Login
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={mode === 'signup'}
               onClick={() => {
                 setMode('signup');
@@ -296,7 +427,7 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
                   : 'text-[#9F96BA] hover:text-white border border-transparent'
               }`}
             >
-              Create Account &amp; Key
+              New Key
             </button>
           </div>
 
@@ -334,7 +465,52 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
             <div className="flex-1 border-t border-violet-300/15" />
           </div>
 
-          {mode === 'signin' ? (
+          {mode === 'special' ? (
+            <form onSubmit={handleSpecialLoginSignIn} className="space-y-4">
+              <div className="p-3.5 rounded-lg bg-fuchsia-500/10 border border-fuchsia-400/25 text-xs text-fuchsia-100/90 leading-relaxed">
+                Paste the special login code given to you by the EDWARDS ESCALE owner. You&apos;ll verify your identity with Google to activate your pass.
+              </div>
+
+              <div>
+                <label htmlFor="special-code" className="block text-xs font-medium text-[#C4BDD6] mb-1.5">
+                  Special login code
+                </label>
+                <input
+                  id="special-code"
+                  type="text"
+                  required
+                  maxLength={36}
+                  value={specialCodeInput}
+                  onChange={(e) => setSpecialCodeInput(e.target.value.toUpperCase())}
+                  placeholder="EES-XXXX-XXXX-XXXX"
+                  className="input-obsidian w-full px-3.5 py-2.5 text-sm font-mono tracking-wider rounded-md placeholder:font-sans placeholder:tracking-normal"
+                />
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-md border border-rose-400/35 bg-rose-500/12 text-xs text-rose-200 flex items-start gap-2 leading-relaxed"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="btn-violet w-full py-2.5 px-4 text-sm font-semibold rounded-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Sparkles className="w-4 h-4" />
+                )}
+                Verify Pass &amp; Sign In with Google
+              </button>
+            </form>
+          ) : mode === 'signin' ? (
             <form onSubmit={handleEmailSignIn} className="space-y-4">
               <div>
                 <label htmlFor="auth-email" className="block text-xs font-medium text-[#C4BDD6] mb-1.5">
@@ -445,6 +621,10 @@ export function AuthGateView({ onAuthenticated }: AuthGateViewProps) {
               </button>
             </form>
           )}
+
+          <div className="pt-4 border-t border-violet-300/12 flex flex-col gap-2">
+            <PWAInstallButton variant="student" fullWidth={true} />
+          </div>
         </div>
       </div>
     </div>

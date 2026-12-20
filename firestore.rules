@@ -16,6 +16,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCodeHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -28,16 +32,34 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function verifiedTokenEmail() {
+      return (isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true)
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    // Owner/Admin check: verified primary owner email OR Firestore admins/{uid} document
+    function isAdmin() {
+      return isSignedIn() && (
+        verifiedTokenEmail() == 'edwardboateng989@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     // Entity blueprint validators
-    function isValidUserProfile(data) {
+    function isValidUserProfile(data, pathUid) {
       return data.uid is string
-        && data.uid == request.auth.uid
+        && data.uid == pathUid
         && isValidId(data.uid)
         && data.displayName is string
         && data.displayName.size() <= 80
         && data.email is string
         && data.email.size() <= 160
-        && (data.authMethod == 'google' || data.authMethod == 'email_key')
+        && data.authMethod in ['google', 'email_key', 'special_login']
         && data.accessKeyEnabled is bool
         && data.accessKeyHint is string
         && data.accessKeyHint.size() <= 24
@@ -46,12 +68,98 @@ service cloud.firestore {
         && data.requireKeyOnOpen is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
-        && (!('accessKeyUpdatedAt' in data) || data.accessKeyUpdatedAt is timestamp);
+        && (!('accessKeyUpdatedAt' in data) || data.accessKeyUpdatedAt is timestamp)
+        && (!('status' in data) || data.status in ['active', 'suspended'])
+        && (!('accountTier' in data) || data.accountTier in ['standard', 'vip', 'student', 'reviewer'])
+        && (!('specialLoginHash' in data) || (data.specialLoginHash is string && data.specialLoginHash.size() <= 64 && data.specialLoginHash.matches('^([a-f0-9]{64})?$')))
+        && (!('specialLoginLabel' in data) || (data.specialLoginLabel is string && data.specialLoginLabel.size() <= 80))
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
+        && (!('loginCount' in data) || ((data.loginCount is int || data.loginCount is float) && data.loginCount >= 0 && data.loginCount <= 1000000));
     }
 
-    function isValidExam(data) {
+    function isValidAdminRole(data, adminUid) {
+      return data.uid is string
+        && data.uid == adminUid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.grantedByUid is string
+        && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSpecialLogin(data, pathHash) {
+      return data.codeHash is string
+        && data.codeHash == pathHash
+        && isValidCodeHashId(data.codeHash)
+        && data.codeHint is string
+        && data.codeHint.size() >= 1
+        && data.codeHint.size() <= 32
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.assignedEmail is string
+        && data.assignedEmail.size() <= 160
+        && data.roleGranted in ['vip', 'student', 'reviewer']
+        && (data.maxUses is int || data.maxUses is float)
+        && data.maxUses >= 1
+        && data.maxUses <= 500
+        && (data.usedCount is int || data.usedCount is float)
+        && data.usedCount >= 0
+        && data.usedCount <= data.maxUses
+        && data.status in ['active', 'revoked']
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && data.notes is string
+        && data.notes.size() <= 300
+        && data.createdByUid is string
+        && isValidId(data.createdByUid)
+        && (!('lastUsedAt' in data) || data.lastUsedAt is timestamp)
+        && (!('lastUsedByUid' in data) || (data.lastUsedByUid is string && data.lastUsedByUid.size() <= 128))
+        && (!('lastUsedByEmail' in data) || (data.lastUsedByEmail is string && data.lastUsedByEmail.size() <= 160))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedemption(data, pathHash, pathUid) {
+      return data.uid is string
+        && data.uid == pathUid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() <= 160
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.codeHash is string
+        && data.codeHash == pathHash
+        && isValidCodeHashId(data.codeHash)
+        && data.label is string
+        && data.label.size() >= 1
+        && data.label.size() <= 80
+        && data.roleGranted in ['vip', 'student', 'reviewer']
+        && data.redeemedAt is timestamp;
+    }
+
+    function isValidLoginEvent(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() <= 160
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.authMethod in ['google', 'email_key', 'special_login']
+        && data.specialLoginHint is string
+        && data.specialLoginHint.size() <= 32
+        && data.deviceSummary is string
+        && data.deviceSummary.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExam(data, ownerUid) {
       return data.ownerId is string
-        && data.ownerId == request.auth.uid
+        && data.ownerId == ownerUid
         && isValidId(data.ownerId)
         && data.examTitle is string
         && data.examTitle.size() >= 1
@@ -98,9 +206,9 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidTestAttempt(data) {
+    function isValidTestAttempt(data, ownerUid) {
       return data.ownerId is string
-        && data.ownerId == request.auth.uid
+        && data.ownerId == ownerUid
         && isValidId(data.ownerId)
         && isValidId(data.examId)
         && data.examTitle is string
@@ -140,14 +248,14 @@ service cloud.firestore {
         && data.completedAt is timestamp;
     }
 
-    // 1. Private user profiles & personal access key metadata (PII isolated to owner)
+    // 1. User profiles & personal access key metadata (owner or verified admin only)
     match /users/{userId} {
-      allow get: if isOwnerUid(userId) && isValidId(userId);
-      allow list: if false;
+      allow get: if isSignedIn() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isOwnerUid(userId)
         && isValidId(userId)
-        && isValidUserProfile(incoming())
+        && isValidUserProfile(incoming(), userId)
         && incoming().keys().hasAll([
           'uid', 'displayName', 'email', 'authMethod',
           'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
@@ -156,41 +264,198 @@ service cloud.firestore {
         && incoming().keys().hasOnly([
           'uid', 'displayName', 'email', 'authMethod',
           'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
-          'accessKeyUpdatedAt', 'requireKeyOnOpen', 'createdAt', 'updatedAt'
+          'accessKeyUpdatedAt', 'requireKeyOnOpen',
+          'status', 'accountTier', 'specialLoginHash', 'specialLoginLabel',
+          'lastLoginAt', 'loginCount', 'createdAt', 'updatedAt'
         ])
+        // Prevent self-assigning elevated tier or pre-suspended state at registration
+        && (!('status' in incoming()) || incoming().status == 'active')
+        && (!('accountTier' in incoming()) || incoming().accountTier == 'standard')
+        && (!('specialLoginHash' in incoming()) || incoming().specialLoginHash == '')
+        && (!('loginCount' in incoming()) || incoming().loginCount == 1)
+        && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt == request.time)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isOwnerUid(userId)
+      allow update: if isSignedIn()
         && isValidId(userId)
-        && isValidUserProfile(incoming())
+        && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().authMethod == existing().authMethod
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action: Update display name
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          // Tier 1: Owner / Admin moderation action
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'accountTier', 'specialLoginHash', 'specialLoginLabel', 'updatedAt'
+          ]))
           ||
-          // Action: Rotate or toggle personal access key
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
-            'accessKeyUpdatedAt', 'requireKeyOnOpen', 'updatedAt'
-          ])
+          // Tier 2: Self updates by the account owner
+          (isOwnerUid(userId) && (
+            // Action: Update display name
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+            ||
+            // Action: Rotate or toggle personal access key
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'accessKeyEnabled', 'accessKeyHint', 'accessKeyHash',
+              'accessKeyUpdatedAt', 'requireKeyOnOpen', 'updatedAt'
+            ])
+            ||
+            // Action: Record sign-in timestamp and increment counter
+            (incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'loginCount', 'updatedAt'])
+              && incoming().lastLoginAt == request.time
+              && ((!('loginCount' in existing()) && incoming().loginCount == 1)
+                || ('loginCount' in existing() && incoming().loginCount == existing().loginCount + 1)))
+            ||
+            // Action: Attach redeemed special login pass (verified atomically against redemption receipt)
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+                'accountTier', 'specialLoginHash', 'specialLoginLabel', 'updatedAt'
+              ])
+              && 'specialLoginHash' in incoming()
+              && isValidCodeHashId(incoming().specialLoginHash)
+              && existsAfter(/databases/$(database)/documents/specialLogins/$(incoming().specialLoginHash)/redemptions/$(userId))
+              && incoming().accountTier == getAfter(/databases/$(database)/documents/specialLogins/$(incoming().specialLoginHash)).data.roleGranted
+              && incoming().specialLoginLabel == getAfter(/databases/$(database)/documents/specialLogins/$(incoming().specialLoginHash)).data.label)
+          ))
         );
 
-      allow delete: if isOwnerUid(userId) && isValidId(userId);
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
     }
 
-    // 2. Generated exam papers (strict owner isolation)
+    // 2. Co-admin / owner role grants
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (isOwnerUid(adminUid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'grantedByUid', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'grantedByUid', 'createdAt'])
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 3. Owner-issued special login passes (indexed by SHA-256 hash of secret code)
+    match /specialLogins/{codeHash} {
+      // Signed-in users can look up only the exact code hash they supply; listing is owner-only.
+      allow get: if isSignedIn() && isValidCodeHashId(codeHash);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidCodeHashId(codeHash)
+        && isValidSpecialLogin(incoming(), codeHash)
+        && incoming().keys().hasAll([
+          'codeHash', 'codeHint', 'label', 'assignedEmail', 'roleGranted',
+          'maxUses', 'usedCount', 'status', 'notes', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'codeHash', 'codeHint', 'label', 'assignedEmail', 'roleGranted',
+          'maxUses', 'usedCount', 'status', 'expiresAt', 'notes', 'createdByUid',
+          'lastUsedAt', 'lastUsedByUid', 'lastUsedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && incoming().createdByUid == request.auth.uid
+        && incoming().usedCount == 0
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidCodeHashId(codeHash)
+        && isValidSpecialLogin(incoming(), codeHash)
+        && incoming().codeHash == existing().codeHash
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Owner / Admin manages special login pass
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'status', 'maxUses', 'expiresAt', 'notes', 'updatedAt'
+          ]))
+          ||
+          // Tier 2: Atomic redemption by an eligible signed-in user
+          (existing().status == 'active'
+            && existing().usedCount < existing().maxUses
+            && (!('expiresAt' in existing()) || request.time < existing().expiresAt)
+            && (existing().assignedEmail == ''
+              || (verifiedTokenEmail() != '' && verifiedTokenEmail() == existing().assignedEmail))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'usedCount', 'lastUsedAt', 'lastUsedByUid', 'lastUsedByEmail', 'updatedAt'
+            ])
+            && incoming().usedCount == existing().usedCount + 1
+            && incoming().lastUsedAt == request.time
+            && incoming().lastUsedByUid == request.auth.uid
+            && incoming().lastUsedByEmail == (('email' in request.auth.token && request.auth.token.email is string) ? request.auth.token.email.lower() : '')
+            && !exists(/databases/$(database)/documents/specialLogins/$(codeHash)/redemptions/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/specialLogins/$(codeHash)/redemptions/$(request.auth.uid)))
+        );
+
+      allow delete: if isAdmin() && isValidCodeHashId(codeHash);
+
+      // Subcollection: immutable redemption receipts
+      match /redemptions/{userId} {
+        allow get: if isSignedIn() && isValidCodeHashId(codeHash) && isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+        allow list: if isAdmin() && isValidCodeHashId(codeHash);
+
+        allow create: if isOwnerUid(userId)
+          && isValidCodeHashId(codeHash)
+          && isValidId(userId)
+          && isValidRedemption(incoming(), codeHash, userId)
+          && incoming().keys().hasAll(['uid', 'email', 'displayName', 'codeHash', 'label', 'roleGranted', 'redeemedAt'])
+          && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'codeHash', 'label', 'roleGranted', 'redeemedAt'])
+          && incoming().redeemedAt == request.time
+          && exists(/databases/$(database)/documents/specialLogins/$(codeHash))
+          && get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.status == 'active'
+          && get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.usedCount < get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.maxUses
+          && (!('expiresAt' in get(/databases/$(database)/documents/specialLogins/$(codeHash)).data)
+            || request.time < get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.expiresAt)
+          && (get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.assignedEmail == ''
+            || (verifiedTokenEmail() != '' && verifiedTokenEmail() == get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.assignedEmail))
+          && incoming().roleGranted == get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.roleGranted
+          && incoming().label == get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.label
+          && getAfter(/databases/$(database)/documents/specialLogins/$(codeHash)).data.usedCount == get(/databases/$(database)/documents/specialLogins/$(codeHash)).data.usedCount + 1;
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidCodeHashId(codeHash) && isValidId(userId);
+      }
+    }
+
+    // 4. Immutable login audit log
+    match /loginEvents/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (isAdmin() || existing().uid == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(eventId)
+        && isValidLoginEvent(incoming())
+        && incoming().keys().hasAll([
+          'uid', 'email', 'displayName', 'authMethod',
+          'specialLoginHint', 'deviceSummary', 'createdAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'email', 'displayName', 'authMethod',
+          'specialLoginHint', 'deviceSummary', 'createdAt'
+        ])
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // 5. Generated exam papers (strict owner isolation + verified admin read/moderation)
     match /exams/{examId} {
-      allow get: if isSignedIn() && isValidId(examId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(examId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
 
       allow create: if isSignedIn()
         && isValidId(examId)
-        && isValidExam(incoming())
+        && isValidExam(incoming(), request.auth.uid)
         && incoming().keys().hasAll([
           'ownerId', 'examTitle', 'courseCode', 'sourceFileName',
           'sourceFileSizeBytes', 'subjectSummary', 'estimatedMinutes',
@@ -209,8 +474,8 @@ service cloud.firestore {
 
       allow update: if isSignedIn()
         && isValidId(examId)
-        && isValidExam(incoming())
-        && existing().ownerId == request.auth.uid
+        && isValidExam(incoming(), existing().ownerId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -231,17 +496,17 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isSignedIn() && isValidId(examId) && existing().ownerId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(examId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
 
-    // 3. Immutable test score history linked to owner's exams
+    // 6. Immutable test score history linked to owner's exams (+ verified admin read)
     match /testAttempts/{attemptId} {
-      allow get: if isSignedIn() && isValidId(attemptId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(attemptId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
 
       allow create: if isSignedIn()
         && isValidId(attemptId)
-        && isValidTestAttempt(incoming())
+        && isValidTestAttempt(incoming(), request.auth.uid)
         && incoming().keys().hasAll([
           'ownerId', 'examId', 'examTitle', 'courseCode', 'filterTier',
           'earnedPoints', 'totalPoints', 'percentage', 'elapsedSeconds',
@@ -265,7 +530,7 @@ service cloud.firestore {
       // Historical test scores are immutable once recorded
       allow update: if false;
 
-      allow delete: if isSignedIn() && isValidId(attemptId) && existing().ownerId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(attemptId) && (existing().ownerId == request.auth.uid || isAdmin());
     }
   }
 }
